@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>History — Exam Anxiety Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+
+<div class="noise"></div>
+
+<nav class="navbar">
+  <div class="logo"><a href="../index.html">EAD<span>.</span></a></div>
+  <div class="nav-links">
+    <a href="../index.html">Home</a>
+    <a href="assess.html">Assessment</a>
+    <a href="history.html" class="active">History</a>
+    <a href="tips.html">Tips</a>
+  </div>
+</nav>
+
+<div class="page-wrap">
+  <div class="page-header">
+    <h1>Assessment History</h1>
+    <p>View recent assessments and track anxiety trends over time.</p>
+  </div>
+
+  <div id="stats-row" style="display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:2rem;"></div>
+
+  <div class="history-table">
+    <div id="table-container">
+      <div class="loading"><div class="spinner"></div> Loading history…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = "http://localhost:5000/api";
+
+async function loadHistory() {
+  try {
+    const [histRes, statsRes] = await Promise.all([
+      fetch(`${API_BASE}/history`),
+      fetch(`${API_BASE}/stats`)
+    ]);
+    const histData = await histRes.json();
+    const statsData = await statsRes.json();
+    renderStats(statsData);
+    renderTable(histData.history);
+  } catch (e) {
+    document.getElementById("table-container").innerHTML =
+      `<div class="error-msg" style="margin:1.5rem;">⚠️ Cannot connect to backend. Make sure the server is running.</div>`;
+  }
+}
+
+function renderStats(data) {
+  if (!data.total_assessments) return;
+  const row = document.getElementById("stats-row");
+  const items = [
+    { label: "Total Assessments", value: data.total_assessments },
+    { label: "Average Score", value: data.average_score + " / 21" },
+    { label: "Most Common Level", value: mostCommon(data.level_distribution) }
+  ];
+  row.innerHTML = items.map(i => `
+    <div class="form-card" style="text-align:center;">
+      <div style="font-family:'Playfair Display',serif;font-size:1.8rem;font-weight:900;">${i.value}</div>
+      <div style="color:var(--text-muted);font-size:0.82rem;margin-top:0.25rem;">${i.label}</div>
+    </div>`).join("");
+}
+
+function mostCommon(dist) {
+  if (!dist) return "—";
+  return Object.entries(dist).sort((a,b)=>b[1]-a[1])[0]?.[0] || "—";
+}
+
+function renderTable(rows) {
+  const container = document.getElementById("table-container");
+  if (!rows || rows.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">📭</div>
+        <p>No assessments yet. <a href="assess.html" style="color:var(--accent);">Take your first one!</a></p>
+      </div>`;
+    return;
+  }
+  container.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Session ID</th>
+          <th>Date & Time</th>
+          <th>Exam Type</th>
+          <th>Anxiety Level</th>
+          <th>Score %</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.reverse().map(r => `
+          <tr>
+            <td style="font-family:monospace;font-size:0.82rem;color:var(--text-muted);">#${r.session_id}</td>
+            <td>${formatDate(r.timestamp)}</td>
+            <td>${r.exam_type}</td>
+            <td><span class="level-pill ${r.level.toLowerCase()}">${r.level}</span></td>
+            <td>${r.percentage}%</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+}
+
+loadHistory();
+</script>
+</body>
+</html>

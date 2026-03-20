@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Assessment — Exam Anxiety Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+
+<div class="noise"></div>
+
+<nav class="navbar">
+  <div class="logo"><a href="../index.html">EAD<span>.</span></a></div>
+  <div class="nav-links">
+    <a href="../index.html">Home</a>
+    <a href="assess.html" class="active">Assessment</a>
+    <a href="history.html">History</a>
+    <a href="tips.html">Tips</a>
+  </div>
+</nav>
+
+<div class="page-wrap">
+  <div class="page-header">
+    <div class="tag">7 Questions · ~2 Minutes</div>
+    <h1>Anxiety Assessment</h1>
+    <p>Answer honestly. There are no right or wrong answers. Your responses help detect your current exam anxiety level.</p>
+  </div>
+
+  <div id="error-box" class="error-msg" style="display:none;"></div>
+
+  <!-- Step 1: User Info -->
+  <div id="step-info">
+    <div class="form-card">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="name">Your Name (optional)</label>
+          <input type="text" id="name" placeholder="e.g. Priya" />
+        </div>
+        <div class="form-group">
+          <label for="exam-type">Exam Type</label>
+          <select id="exam-type">
+            <option value="General">General</option>
+            <option value="Board Exams">Board Exams (10th/12th)</option>
+            <option value="JEE/NEET">JEE / NEET</option>
+            <option value="University Exams">University Exams</option>
+            <option value="UPSC/Civil Services">UPSC / Civil Services</option>
+            <option value="Professional Certification">Professional Certification</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:flex-end;">
+      <button class="btn-submit" onclick="startAssessment()">Begin Assessment →</button>
+    </div>
+  </div>
+
+  <!-- Step 2: Questions -->
+  <div id="step-questions" style="display:none;">
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span id="prog-text">Question 1 of 7</span>
+        <span id="prog-pct">0%</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="prog-fill"></div></div>
+    </div>
+    <div id="questions-container">
+      <div class="loading"><div class="spinner"></div> Loading questions…</div>
+    </div>
+    <div class="submit-row">
+      <button class="btn-submit" id="submit-btn" onclick="submitAssessment()" disabled>Submit Assessment</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Result -->
+  <div id="step-result" style="display:none;"></div>
+</div>
+
+<script>
+const API_BASE = "http://localhost:5000/api";
+let questions = [];
+let answers = {};
+let userName = "";
+let examType = "";
+
+function showError(msg) {
+  const box = document.getElementById("error-box");
+  box.textContent = msg;
+  box.style.display = "block";
+  setTimeout(() => box.style.display = "none", 5000);
+}
+
+function startAssessment() {
+  userName = document.getElementById("name").value.trim() || "Anonymous";
+  examType = document.getElementById("exam-type").value;
+  document.getElementById("step-info").style.display = "none";
+  document.getElementById("step-questions").style.display = "block";
+  loadQuestions();
+}
+
+async function loadQuestions() {
+  const container = document.getElementById("questions-container");
+  try {
+    const res = await fetch(`${API_BASE}/questions`);
+    if (!res.ok) throw new Error("Server not responding");
+    const data = await res.json();
+    questions = data.questions;
+    const options = data.options;
+    renderQuestions(questions, options);
+  } catch (e) {
+    container.innerHTML = `<div class="error-msg">⚠️ Cannot connect to backend. Make sure the server is running on port 5000.<br><small>${e.message}</small></div>`;
+  }
+}
+
+function renderQuestions(qs, opts) {
+  const container = document.getElementById("questions-container");
+  container.innerHTML = "";
+  qs.forEach((q, i) => {
+    const block = document.createElement("div");
+    block.className = "question-block";
+    block.style.animationDelay = `${i * 0.07}s`;
+    block.innerHTML = `
+      <div class="q-category">${q.category}</div>
+      <div class="q-text"><strong>Q${q.id}.</strong> ${q.text}</div>
+      <div class="options-row" id="opts-${q.id}">
+        ${opts.map(o => `
+          <button class="option-btn" data-qid="${q.id}" data-val="${o.value}"
+            onclick="selectAnswer(${q.id}, ${o.value}, this)">
+            ${o.label}
+          </button>`).join("")}
+      </div>`;
+    container.appendChild(block);
+  });
+  updateProgress();
+}
+
+function selectAnswer(qid, val, btn) {
+  answers[qid] = val;
+  document.querySelectorAll(`[data-qid="${qid}"]`).forEach(b => b.classList.remove("selected"));
+  btn.classList.add("selected");
+  updateProgress();
+  const submitBtn = document.getElementById("submit-btn");
+  submitBtn.disabled = Object.keys(answers).length < questions.length;
+}
+
+function updateProgress() {
+  const answered = Object.keys(answers).length;
+  const total = questions.length || 7;
+  const pct = Math.round((answered / total) * 100);
+  document.getElementById("prog-fill").style.width = pct + "%";
+  document.getElementById("prog-text").textContent = `${answered} of ${total} answered`;
+  document.getElementById("prog-pct").textContent = pct + "%";
+}
+
+async function submitAssessment() {
+  const submitBtn = document.getElementById("submit-btn");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Analyzing…";
+  try {
+    const strKeys = {};
+    for (const [k, v] of Object.entries(answers)) strKeys[k] = v;
+    const res = await fetch(`${API_BASE}/assess`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers: strKeys, name: userName, exam_type: examType })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || "Server error");
+    }
+    const data = await res.json();
+    showResult(data);
+  } catch (e) {
+    showError("Error: " + e.message);
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Submit Assessment";
+  }
+}
+
+function showResult(data) {
+  document.getElementById("step-questions").style.display = "none";
+  const r = data.result;
+  const emoji = { Minimal: "😌", Mild: "😐", Moderate: "😟", Severe: "😰" }[r.level] || "🧠";
+  const resultDiv = document.getElementById("step-result");
+  resultDiv.style.display = "block";
+  resultDiv.innerHTML = `
+    <div class="result-card">
+      <div class="result-emoji">${emoji}</div>
+      <div class="result-level ${r.color}">${r.level} Anxiety</div>
+      <div class="result-score">Score: ${r.total_score} / ${r.max_score} &nbsp;|&nbsp; ${r.percentage}% &nbsp;|&nbsp; Exam: ${data.exam_type}</div>
+      <div class="score-meter"><div class="score-fill ${r.color}" style="width:0%" id="score-bar"></div></div>
+      <div class="advice-list">
+        <h4>Personalized Recommendations</h4>
+        ${r.advice.map(a => `<div class="advice-item">${a}</div>`).join("")}
+      </div>
+      <div class="result-actions">
+        <a href="assess.html" class="btn-primary">Take Again</a>
+        <a href="history.html" class="btn-secondary">View History</a>
+        <a href="tips.html" class="btn-ghost">All Tips</a>
+      </div>
+    </div>`;
+  setTimeout(() => {
+    document.getElementById("score-bar").style.width = r.percentage + "%";
+  }, 200);
+}
+</script>
+</body>
+</html>

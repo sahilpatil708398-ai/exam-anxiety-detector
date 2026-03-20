@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Exam Anxiety Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="static/css/style.css"/>
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+.camera-section{max-width:780px;margin:0 auto 2rem;padding:0 1rem}
+.camera-card{background:rgba(15,23,42,.7);border:1px solid rgba(99,102,241,.25);border-radius:20px;padding:1.8rem 2rem;backdrop-filter:blur(12px)}
+.camera-card h2{font-family:'Syne',sans-serif;font-size:1.25rem;font-weight:700;color:#e2e8f0;margin-bottom:.3rem}
+.camera-card p{color:#94a3b8;font-size:.88rem;margin-bottom:1.2rem}
+.cam-area{position:relative;display:flex;gap:1.2rem;align-items:flex-start;flex-wrap:wrap}
+#videoEl{width:260px;height:195px;border-radius:12px;background:#0f172a;object-fit:cover;border:2px solid rgba(99,102,241,.3);display:block}
+#faceCanvas{position:absolute;top:0;left:0;width:260px;height:195px;border-radius:12px;pointer-events:none}
+.cam-info{flex:1;min-width:200px}
+.cam-status{font-size:.82rem;color:#94a3b8;margin-bottom:.8rem;display:flex;align-items:center;gap:.5rem}
+.cam-dot{width:8px;height:8px;border-radius:50%;background:#475569;flex-shrink:0}
+.cam-dot.active{background:#22c55e;animation:pulse-dot 1.4s infinite}
+.cam-dot.loading{background:#f59e0b}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.4}}
+.emotion-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:1rem}
+.emotion-item{background:rgba(30,41,59,.6);border-radius:8px;padding:.4rem .6rem;font-size:.78rem}
+.emotion-item .em-label{color:#94a3b8;margin-bottom:2px}
+.emotion-item .em-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.emotion-item .em-fill{height:100%;border-radius:2px;background:#6366f1;transition:width .4s ease}
+.emotion-item .em-val{color:#e2e8f0;font-size:.72rem;margin-top:2px}
+.face-insight{background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.3);border-radius:10px;padding:.7rem .9rem;font-size:.82rem;color:#a5b4fc;display:none}
+.face-insight.show{display:block}
+.cam-btn{display:inline-flex;align-items:center;gap:.5rem;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:none;border-radius:10px;padding:.6rem 1.2rem;font-size:.88rem;font-weight:600;cursor:pointer;transition:opacity .2s;margin-top:.5rem}
+.cam-btn:hover{opacity:.85}
+.cam-btn.stop{background:rgba(239,68,68,.2);border:1px solid rgba(239,68,68,.4);color:#f87171}
+.cam-btn:disabled{opacity:.4;cursor:not-allowed}
+.breathe-fab{position:fixed;bottom:2rem;right:2rem;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#06b6d4,#6366f1);border:none;color:#fff;font-size:1.5rem;cursor:pointer;box-shadow:0 4px 24px rgba(99,102,241,.5);z-index:100;display:flex;align-items:center;justify-content:center;transition:transform .2s}
+.breathe-fab:hover{transform:scale(1.1)}
+.breathe-modal{position:fixed;inset:0;background:rgba(2,6,23,.85);backdrop-filter:blur(8px);z-index:200;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s}
+.breathe-modal.open{opacity:1;pointer-events:all}
+.breathe-box{background:#0f172a;border:1px solid rgba(99,102,241,.3);border-radius:24px;padding:2.5rem 2rem;text-align:center;max-width:380px;width:90%}
+.breathe-box h3{font-family:'Syne',sans-serif;font-size:1.3rem;color:#e2e8f0;margin-bottom:.3rem}
+.breathe-box p{color:#64748b;font-size:.85rem;margin-bottom:1.5rem}
+.breathe-ring-wrap{position:relative;width:180px;height:180px;margin:0 auto 1.5rem}
+.breathe-svg{width:180px;height:180px;transform:rotate(-90deg)}
+.breathe-track{fill:none;stroke:#1e293b;stroke-width:10}
+.breathe-arc{fill:none;stroke:#06b6d4;stroke-width:10;stroke-linecap:round;stroke-dasharray:502;stroke-dashoffset:502;transition:stroke-dashoffset .1s linear}
+.breathe-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.breathe-phase{font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;color:#06b6d4}
+.breathe-count{font-size:2rem;font-weight:700;color:#e2e8f0}
+.breathe-cycle{font-size:.75rem;color:#64748b}
+.breathe-actions{display:flex;gap:.8rem;justify-content:center;margin-top:1rem}
+.breathe-start-btn{background:linear-gradient(135deg,#06b6d4,#6366f1);color:#fff;border:none;border-radius:10px;padding:.6rem 1.4rem;font-size:.88rem;font-weight:600;cursor:pointer}
+.breathe-close-btn{background:rgba(255,255,255,.05);color:#94a3b8;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:.6rem 1.2rem;font-size:.88rem;cursor:pointer}
+.export-btn{display:inline-flex;align-items:center;gap:.5rem;background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.35);color:#4ade80;border-radius:10px;padding:.6rem 1.2rem;font-size:.88rem;font-weight:600;cursor:pointer;transition:background .2s}
+.export-btn:hover{background:rgba(34,197,94,.25)}
+.result-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:.8rem;margin-top:1.5rem}
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="bg-orbs">
+  <div class="orb orb1"></div><div class="orb orb2"></div><div class="orb orb3"></div>
+</div>
+
+<header class="header">
+  <div class="logo"><span class="logo-icon">🧠</span><span class="logo-text">AnxietyScan</span></div>
+  <div class="badge">Exam Edition</div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-label">AI-Powered Assessment</div>
+    <h1 class="hero-title">How Anxious Are You<br/><span class="grad-text">Before Your Exam?</span></h1>
+    <p class="hero-sub">Answer 8 quick questions + optional face scan. Get your personalized anxiety score and science-backed tips in seconds.</p>
+    <a href="#camera-section" class="cta-btn">Start Assessment <span>↓</span></a>
+  </section>
+
+  <!-- CAMERA -->
+  <section id="camera-section" class="camera-section">
+    <div class="camera-card">
+      <h2>📷 Face Emotion Scan <span style="font-size:.7rem;color:#6366f1;background:rgba(99,102,241,.1);border-radius:6px;padding:2px 8px;margin-left:6px;font-family:'DM Sans'">Optional</span></h2>
+      <p>Let the AI read your facial expressions to help score anxiety more accurately. No data is stored or sent anywhere.</p>
+      <div class="cam-area">
+        <div style="position:relative;flex-shrink:0">
+          <video id="videoEl" autoplay muted playsinline></video>
+          <canvas id="faceCanvas"></canvas>
+        </div>
+        <div class="cam-info">
+          <div class="cam-status"><div class="cam-dot" id="camDot"></div><span id="camStatusText">Camera off</span></div>
+          <div class="emotion-grid" id="emotionGrid">
+            <div class="emotion-item"><div class="em-label">😰 Fearful</div><div class="em-bar"><div class="em-fill" id="ef-fearful" style="width:0%"></div></div><div class="em-val" id="ev-fearful">—</div></div>
+            <div class="emotion-item"><div class="em-label">😤 Angry</div><div class="em-bar"><div class="em-fill" id="ef-angry" style="width:0%;background:#ef4444"></div></div><div class="em-val" id="ev-angry">—</div></div>
+            <div class="emotion-item"><div class="em-label">😢 Sad</div><div class="em-bar"><div class="em-fill" id="ef-sad" style="width:0%;background:#3b82f6"></div></div><div class="em-val" id="ev-sad">—</div></div>
+            <div class="emotion-item"><div class="em-label">😐 Neutral</div><div class="em-bar"><div class="em-fill" id="ef-neutral" style="width:0%;background:#94a3b8"></div></div><div class="em-val" id="ev-neutral">—</div></div>
+            <div class="emotion-item"><div class="em-label">😮 Surprised</div><div class="em-bar"><div class="em-fill" id="ef-surprised" style="width:0%;background:#f59e0b"></div></div><div class="em-val" id="ev-surprised">—</div></div>
+            <div class="emotion-item"><div class="em-label">😊 Happy</div><div class="em-bar"><div class="em-fill" id="ef-happy" style="width:0%;background:#22c55e"></div></div><div class="em-val" id="ev-happy">—</div></div>
+          </div>
+          <div class="face-insight" id="faceInsight"></div>
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.8rem">
+            <button class="cam-btn" id="startCamBtn" onclick="startCamera()">📷 Enable Camera</button>
+            <button class="cam-btn stop" id="stopCamBtn" onclick="stopCamera()" style="display:none">⏹ Stop</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FORM -->
+  <section id="form" class="form-section">
+    <div class="form-card">
+      <div class="form-header"><h2>Your Daily Check-In</h2><p>Based on today / last 24 hours</p></div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="progressBar"></div>
+        <span class="progress-label" id="progressLabel">0 / 8</span>
+      </div>
+      <div class="questions-grid">
+        <div class="q-card" data-q="1"><div class="q-icon">🌙</div><label>How many hours did you sleep last night?</label><div class="slider-wrap"><input type="range" min="0" max="12" step="0.5" value="6" id="sleep_hours" oninput="updateSlider(this,'sleepVal','hrs')"/><div class="slider-display"><span id="sleepVal">6</span> hrs</div></div></div>
+        <div class="q-card" data-q="2"><div class="q-icon">💓</div><label>What is your approximate resting heart rate? (BPM)</label><div class="slider-wrap"><input type="range" min="50" max="130" step="1" value="75" id="heart_rate" oninput="updateSlider(this,'hrVal','bpm')"/><div class="slider-display"><span id="hrVal">75</span> bpm</div></div></div>
+        <div class="q-card" data-q="3"><div class="q-icon">📚</div><label>How many hours did you study today?</label><div class="slider-wrap"><input type="range" min="0" max="16" step="0.5" value="5" id="study_hours" oninput="updateSlider(this,'studyVal','hrs')"/><div class="slider-display"><span id="studyVal">5</span> hrs</div></div></div>
+        <div class="q-card" data-q="4"><div class="q-icon">☕</div><label>How many cups of coffee/tea/energy drinks today?</label><div class="btn-group" id="caffeine_cups" data-value="1"><button class="opt-btn" onclick="selectOption('caffeine_cups',0,this)">0</button><button class="opt-btn active" onclick="selectOption('caffeine_cups',1,this)">1</button><button class="opt-btn" onclick="selectOption('caffeine_cups',2,this)">2</button><button class="opt-btn" onclick="selectOption('caffeine_cups',3,this)">3</button><button class="opt-btn" onclick="selectOption('caffeine_cups',4,this)">4+</button></div></div>
+        <div class="q-card" data-q="5"><div class="q-icon">🥗</div><label>Rate your appetite loss (0 = eating normally, 10 = can't eat)</label><div class="slider-wrap"><input type="range" min="0" max="10" step="1" value="3" id="appetite_loss" oninput="updateSlider(this,'appVal','')"/><div class="slider-display"><span id="appVal">3</span> / 10</div></div></div>
+        <div class="q-card" data-q="6"><div class="q-icon">🎯</div><label>How difficult is it to concentrate? (0 = easy, 10 = impossible)</label><div class="slider-wrap"><input type="range" min="0" max="10" step="1" value="4" id="concentration" oninput="updateSlider(this,'concVal','')"/><div class="slider-display"><span id="concVal">4</span> / 10</div></div></div>
+        <div class="q-card" data-q="7"><div class="q-icon">🤢</div><label>Physical symptoms intensity (headache, nausea, sweating)? (0–10)</label><div class="slider-wrap"><input type="range" min="0" max="10" step="1" value="2" id="physical_symptoms" oninput="updateSlider(this,'physVal','')"/><div class="slider-display"><span id="physVal">2</span> / 10</div></div></div>
+        <div class="q-card" data-q="8"><div class="q-icon">💭</div><label>How often do negative/catastrophic thoughts occur? (0 = rarely, 10 = constantly)</label><div class="slider-wrap"><input type="range" min="0" max="10" step="1" value="3" id="negative_thoughts" oninput="updateSlider(this,'negVal','')"/><div class="slider-display"><span id="negVal">3</span> / 10</div></div></div>
+      </div>
+      <button class="analyze-btn" onclick="analyze()"><span class="btn-icon">⚡</span> Analyze My Anxiety</button>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="results" class="results-section hidden">
+    <div class="results-card">
+      <div class="result-header"><h2>Your Assessment Result</h2><div class="timestamp" id="resultTime"></div></div>
+      <div id="faceResultBadge" style="display:none;text-align:center;margin-bottom:1rem">
+        <span style="background:rgba(99,102,241,.15);border:1px solid rgba(99,102,241,.3);border-radius:20px;padding:.4rem 1rem;font-size:.82rem;color:#a5b4fc" id="faceResultText"></span>
+      </div>
+      <div class="score-ring-wrap">
+        <svg class="score-ring" viewBox="0 0 200 200">
+          <circle class="ring-bg" cx="100" cy="100" r="80" fill="none" stroke="#1e293b" stroke-width="14"/>
+          <circle class="ring-fill" id="ringFill" cx="100" cy="100" r="80" fill="none" stroke="#22c55e" stroke-width="14" stroke-dasharray="502.65" stroke-dashoffset="502.65" stroke-linecap="round" transform="rotate(-90 100 100)"/>
+        </svg>
+        <div class="score-center">
+          <div class="score-num" id="scoreNum">0</div>
+          <div class="score-label">/ 100</div>
+          <div class="score-level" id="scoreLevel">—</div>
+        </div>
+      </div>
+      <p class="result-msg" id="resultMsg"></p>
+      <div class="breakdown"><h3>Factor Breakdown</h3><div id="breakdownBars"></div></div>
+      <div class="recs-section"><h3>Personalised Recommendations</h3><div class="recs-grid" id="recsGrid"></div></div>
+      <div class="result-actions">
+        <button class="retake-btn" onclick="retake()">↩ Retake Assessment</button>
+        <button class="export-btn" onclick="exportPDF()">📄 Export PDF Report</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="loader-box"><div class="spinner"></div><p>Analysing your responses…</p></div>
+  </div>
+</main>
+
+<footer class="footer">
+  <p>Exam Anxiety Detector &copy; 2025 &nbsp;|&nbsp; This tool does not replace professional medical advice.</p>
+</footer>
+
+<button class="breathe-fab" onclick="openBreathe()" title="Breathing Exercise">🫁</button>
+
+<div class="breathe-modal" id="breatheModal">
+  <div class="breathe-box">
+    <h3>🫁 Box Breathing</h3>
+    <p>4-4-4-4 technique to calm your nervous system instantly</p>
+    <div class="breathe-ring-wrap">
+      <svg class="breathe-svg" viewBox="0 0 180 180">
+        <circle class="breathe-track" cx="90" cy="90" r="80"/>
+        <circle class="breathe-arc" id="breatheArc" cx="90" cy="90" r="80"/>
+      </svg>
+      <div class="breathe-center">
+        <div class="breathe-phase" id="breathePhase">Ready</div>
+        <div class="breathe-count" id="breatheCount">4</div>
+        <div class="breathe-cycle" id="breatheCycle">Cycle 0/4</div>
+      </div>
+    </div>
+    <div class="breathe-actions">
+      <button class="breathe-start-btn" id="breatheStartBtn" onclick="toggleBreathe()">▶ Start</button>
+      <button class="breathe-close-btn" onclick="closeBreathe()">✕ Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/main.js"></script>
+<script>
+// ─── CAMERA ───────────────────────────────────────
+let stream=null,faceInterval=null,faceModelsLoaded=false,lastEmotions=null;
+const MODEL_URL='https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights';
+
+async function loadFaceModels(){
+  document.getElementById('camStatusText').textContent='Loading AI models…';
+  document.getElementById('camDot').className='cam-dot loading';
+  try{
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL);
+    faceModelsLoaded=true;return true;
+  }catch(e){document.getElementById('camStatusText').textContent='Model load failed.';return false;}
+}
+
+async function startCamera(){
+  try{
+    document.getElementById('startCamBtn').disabled=true;
+    document.getElementById('camStatusText').textContent='Requesting camera…';
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:260,height:195,facingMode:'user'}});
+    const video=document.getElementById('videoEl');
+    video.srcObject=stream;await video.play();
+    document.getElementById('startCamBtn').style.display='none';
+    document.getElementById('stopCamBtn').style.display='inline-flex';
+    if(!faceModelsLoaded)await loadFaceModels();
+    document.getElementById('camDot').className='cam-dot active';
+    document.getElementById('camStatusText').textContent='Scanning expressions…';
+    startFaceDetection();
+  }catch(e){
+    document.getElementById('startCamBtn').disabled=false;
+    document.getElementById('camStatusText').textContent='Camera access denied.';
+    document.getElementById('camDot').className='cam-dot';
+  }
+}
+
+function stopCamera(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  clearInterval(faceInterval);
+  document.getElementById('videoEl').srcObject=null;
+  document.getElementById('startCamBtn').style.display='inline-flex';
+  document.getElementById('startCamBtn').disabled=false;
+  document.getElementById('stopCamBtn').style.display='none';
+  document.getElementById('camDot').className='cam-dot';
+  document.getElementById('camStatusText').textContent='Camera off';
+  const canvas=document.getElementById('faceCanvas');
+  canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+}
+
+function startFaceDetection(){
+  const video=document.getElementById('videoEl');
+  const canvas=document.getElementById('faceCanvas');
+  canvas.width=260;canvas.height=195;
+  faceInterval=setInterval(async()=>{
+    if(!video.videoWidth||!faceModelsLoaded)return;
+    try{
+      const det=await faceapi.detectSingleFace(video,new faceapi.TinyFaceDetectorOptions()).withFaceExpressions();
+      const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
+      if(det){
+        const sx=260/video.videoWidth,sy=195/video.videoHeight,b=det.detection.box;
+        ctx.strokeStyle='#6366f1';ctx.lineWidth=2;
+        ctx.strokeRect(b.x*sx,b.y*sy,b.width*sx,b.height*sy);
+        lastEmotions=det.expressions;
+        updateEmotionBars(det.expressions);updateFaceInsight(det.expressions);
+      }else{document.getElementById('faceInsight').className='face-insight';}
+    }catch(e){}
+  },600);
+}
+
+function updateEmotionBars(expr){
+  ['fearful','angry','sad','neutral','surprised','happy'].forEach(k=>{
+    const v=Math.round((expr[k]||0)*100);
+    document.getElementById('ef-'+k).style.width=v+'%';
+    document.getElementById('ev-'+k).textContent=v+'%';
+  });
+}
+
+function updateFaceInsight(expr){
+  const stress=(expr.fearful||0)*.5+(expr.sad||0)*.3+(expr.angry||0)*.2;
+  const el=document.getElementById('faceInsight');
+  let msg=stress>.4?'😰 High facial stress detected — try the breathing exercise below.':
+           stress>.2?'😐 Mild tension detected — you\'re doing okay!':
+           (expr.happy||0)>.3?'😊 You look calm and positive!':'🔍 Face detected — keep still for better readings.';
+  el.textContent=msg;el.className='face-insight show';
+}
+
+// ─── BREATHING ────────────────────────────────────
+let breatheRunning=false,breatheTimer=null,breatheCycleCount=0;
+const PHASES=[{name:'Inhale',d:4,c:'#06b6d4'},{name:'Hold',d:4,c:'#f59e0b'},{name:'Exhale',d:4,c:'#8b5cf6'},{name:'Hold',d:4,c:'#64748b'}];
+
+function openBreathe(){document.getElementById('breatheModal').classList.add('open');}
+function closeBreathe(){document.getElementById('breatheModal').classList.remove('open');stopBreathe();}
+function toggleBreathe(){breatheRunning?stopBreathe():startBreathe();}
+
+function stopBreathe(){
+  breatheRunning=false;clearTimeout(breatheTimer);breatheCycleCount=0;
+  document.getElementById('breatheStartBtn').textContent='▶ Start';
+  document.getElementById('breathePhase').textContent='Ready';
+  document.getElementById('breatheCount').textContent='4';
+  document.getElementById('breatheCycle').textContent='Cycle 0/4';
+  document.getElementById('breatheArc').style.strokeDashoffset=502;
+  document.getElementById('breatheArc').style.stroke='#06b6d4';
+}
+
+function startBreathe(){breatheRunning=true;breatheCycleCount=0;document.getElementById('breatheStartBtn').textContent='⏹ Stop';runPhase(0);}
+
+function runPhase(pi){
+  if(!breatheRunning)return;
+  if(pi===0){breatheCycleCount++;if(breatheCycleCount>4){stopBreathe();return;}document.getElementById('breatheCycle').textContent=`Cycle ${breatheCycleCount}/4`;}
+  const p=PHASES[pi];
+  document.getElementById('breathePhase').textContent=p.name;
+  document.getElementById('breatheArc').style.stroke=p.c;
+  countdown(p.d,p.d,pi);
+}
+
+function countdown(rem,total,pi){
+  if(!breatheRunning)return;
+  document.getElementById('breatheCount').textContent=rem;
+  document.getElementById('breatheArc').style.strokeDashoffset=502-((total-rem)/total)*502;
+  if(rem>0){breatheTimer=setTimeout(()=>countdown(rem-1,total,pi),1000);}
+  else{breatheTimer=setTimeout(()=>runPhase((pi+1)%4),200);}
+}
+
+// ─── PDF EXPORT ───────────────────────────────────
+function exportPDF(){
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'mm',format:'a4'});
+  const score=document.getElementById('scoreNum').textContent;
+  const level=document.getElementById('scoreLevel').textContent;
+  const msg=document.getElementById('resultMsg').textContent;
+  const time=document.getElementById('resultTime').textContent;
+
+  doc.setFillColor(15,23,42);doc.rect(0,0,210,40,'F');
+  doc.setTextColor(165,180,252);doc.setFontSize(22);doc.setFont('helvetica','bold');
+  doc.text('AnxietyScan Report',20,18);
+  doc.setFontSize(10);doc.setTextColor(100,116,139);doc.text('Exam Anxiety Detector | '+time,20,28);
+
+  doc.setFillColor(241,245,249);doc.roundedRect(15,48,80,45,4,4,'F');
+  doc.setFontSize(36);doc.setTextColor(99,102,241);doc.setFont('helvetica','bold');doc.text(score,35,75);
+  doc.setFontSize(12);doc.setTextColor(100,116,139);doc.text('/ 100',58,75);
+  doc.setFontSize(14);doc.setTextColor(30,41,59);doc.text('Level: '+level,20,88);
+
+  doc.setFillColor(241,245,249);doc.roundedRect(100,48,95,45,4,4,'F');
+  doc.setFontSize(9);doc.setTextColor(51,65,85);doc.setFont('helvetica','normal');
+  doc.text(doc.splitTextToSize(msg,85),105,60);
+
+  const fi=document.getElementById('faceInsight').textContent;
+  if(fi){doc.setFontSize(9);doc.setTextColor(99,102,241);doc.text('Face Analysis: '+fi,15,100);}
+
+  doc.setFontSize(13);doc.setFont('helvetica','bold');doc.setTextColor(30,41,59);doc.text('Factor Breakdown',15,113);
+  let y=120;
+  document.querySelectorAll('#breakdownBars .bar-row').forEach(row=>{
+    const label=row.querySelector('.bar-label').textContent;
+    const val=parseFloat(row.querySelector('.bar-val').textContent);
+    doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(51,65,85);doc.text(label,15,y);
+    doc.setFillColor(226,232,240);doc.roundedRect(75,y-4,100,5,1,1,'F');
+    const c=val<30?[34,197,94]:val<60?[245,158,11]:[239,68,68];
+    doc.setFillColor(...c);doc.roundedRect(75,y-4,val,5,1,1,'F');
+    doc.setFontSize(8);doc.setTextColor(100,116,139);doc.text(val+'%',178,y);
+    y+=9;
+  });
+
+  const recs=document.querySelectorAll('#recsGrid .rec-card');
+  if(recs.length){
+    doc.setFontSize(13);doc.setFont('helvetica','bold');doc.setTextColor(30,41,59);doc.text('Recommendations',15,y+8);y+=16;
+    recs.forEach(card=>{
+      const title=card.querySelector('.rec-title').textContent;
+      const text=card.querySelector('.rec-text').textContent;
+      doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(99,102,241);doc.text('• '+title,15,y);
+      doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.setTextColor(71,85,105);
+      const lines=doc.splitTextToSize(text,175);y+=5;doc.text(lines,20,y);y+=lines.length*4.5+4;
+      if(y>270){doc.addPage();y=20;}
+    });
+  }
+  doc.setFontSize(8);doc.setTextColor(148,163,184);
+  doc.text('This report is for informational purposes only and does not replace professional medical advice.',15,285);
+  doc.save('anxiety-report-'+new Date().toISOString().split('T')[0]+'.pdf');
+}
+</script>
+
+<style>
+/* ── AI Chat Assistant ── */
+.chat-fab{position:fixed;bottom:2rem;right:5.5rem;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#ef4444);border:none;color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 4px 24px rgba(245,158,11,.5);z-index:100;display:flex;align-items:center;justify-content:center;transition:transform .2s}
+.chat-fab:hover{transform:scale(1.1)}
+.chat-bubble{position:fixed;bottom:5.5rem;right:1.5rem;width:360px;max-height:520px;background:#0f172a;border:1px solid rgba(99,102,241,.3);border-radius:20px;z-index:300;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6);transform:scale(0.9) translateY(20px);opacity:0;pointer-events:none;transition:all .25s cubic-bezier(.34,1.56,.64,1)}
+.chat-bubble.open{transform:scale(1) translateY(0);opacity:1;pointer-events:all}
+.chat-header{padding:1rem 1.2rem;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;gap:.7rem;flex-shrink:0}
+.chat-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#ef4444);display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0}
+.chat-title{flex:1}
+.chat-title strong{display:block;font-family:'Syne',sans-serif;font-size:.95rem;color:#e2e8f0}
+.chat-title span{font-size:.75rem;color:#22c55e}
+.chat-close{background:none;border:none;color:#64748b;cursor:pointer;font-size:1.1rem;padding:.2rem}
+.chat-close:hover{color:#e2e8f0}
+.chat-messages{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.8rem;min-height:200px;max-height:320px}
+.chat-messages::-webkit-scrollbar{width:4px}
+.chat-messages::-webkit-scrollbar-track{background:transparent}
+.chat-messages::-webkit-scrollbar-thumb{background:#1e293b;border-radius:2px}
+.msg{max-width:85%;font-size:.85rem;line-height:1.5;padding:.7rem .9rem;border-radius:14px;animation:msgIn .2s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.msg.bot{background:rgba(99,102,241,.15);border:1px solid rgba(99,102,241,.2);color:#cbd5e1;border-bottom-left-radius:4px;align-self:flex-start}
+.msg.user{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+.msg.typing{background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.15);color:#64748b;align-self:flex-start;font-style:italic}
+.chat-suggestions{padding:.5rem 1rem;display:flex;flex-wrap:wrap;gap:.4rem;flex-shrink:0;border-top:1px solid rgba(255,255,255,.04)}
+.sugg-btn{background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.25);color:#a5b4fc;border-radius:20px;padding:.3rem .75rem;font-size:.75rem;cursor:pointer;transition:background .2s;white-space:nowrap}
+.sugg-btn:hover{background:rgba(99,102,241,.25)}
+.chat-input-row{padding:.8rem 1rem;display:flex;gap:.5rem;flex-shrink:0;border-top:1px solid rgba(255,255,255,.06)}
+.chat-input{flex:1;background:rgba(30,41,59,.8);border:1px solid rgba(99,102,241,.25);border-radius:10px;padding:.55rem .8rem;color:#e2e8f0;font-size:.85rem;outline:none;font-family:'DM Sans',sans-serif}
+.chat-input::placeholder{color:#475569}
+.chat-input:focus{border-color:rgba(99,102,241,.5)}
+.chat-send{background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;border-radius:10px;width:36px;height:36px;color:#fff;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:opacity .2s;flex-shrink:0}
+.chat-send:hover{opacity:.85}
+.chat-send:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:420px){.chat-bubble{width:calc(100vw - 2rem);right:1rem}}
+</style>
+
+<!-- Chat FAB -->
+<button class="chat-fab" onclick="toggleChat()" title="Chat with Jora">🤖</button>
+
+<!-- Chat Bubble -->
+<div class="chat-bubble" id="chatBubble">
+  <div class="chat-header">
+    <div class="chat-avatar">🤖</div>
+    <div class="chat-title">
+      <strong>Jora</strong>
+      <span>● Online</span>
+    </div>
+    <button class="chat-close" onclick="toggleChat()">✕</button>
+  </div>
+  <div class="chat-messages" id="chatMessages">
+    <div class="msg bot">👋 Hi! I'm Jora, your Exam Anxiety Assistant. Ask me anything about managing exam stress, breathing techniques, study tips, or your results!</div>
+  </div>
+  <div class="chat-suggestions" id="chatSuggestions">
+    <button class="sugg-btn" onclick="sendSuggestion(this)">How to calm nerves?</button>
+    <button class="sugg-btn" onclick="sendSuggestion(this)">Best study tips</button>
+    <button class="sugg-btn" onclick="sendSuggestion(this)">I can't sleep</button>
+    <button class="sugg-btn" onclick="sendSuggestion(this)">Reduce caffeine</button>
+  </div>
+  <div class="chat-input-row">
+    <input class="chat-input" id="chatInput" placeholder="Ask me anything…" onkeydown="if(event.key==='Enter')sendChat()"/>
+    <button class="chat-send" id="chatSendBtn" onclick="sendChat()">➤</button>
+  </div>
+</div>
+
+<script>
+// ─── AI CHAT ASSISTANT ─────────────────────────────
+let chatOpen = false;
+function toggleChat() {
+  chatOpen = !chatOpen;
+  document.getElementById('chatBubble').classList.toggle('open', chatOpen);
+  if (chatOpen) setTimeout(() => document.getElementById('chatInput').focus(), 300);
+}
+
+function sendSuggestion(btn) {
+  document.getElementById('chatInput').value = btn.textContent;
+  sendChat();
+}
+
+function getResultContext() {
+  const score = document.getElementById('scoreNum')?.textContent;
+  const level = document.getElementById('scoreLevel')?.textContent;
+  if (score && level && level !== '—') return { score: parseFloat(score), level };
+  return {};
+}
+
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  input.value = '';
+  document.getElementById('chatSendBtn').disabled = true;
+  appendMsg(msg, 'user');
+  const typing = appendMsg('Thinking…', 'typing');
+
+  try {
+    const response = await fetch('http://localhost:5000/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: msg, context: getResultContext() })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'API error');
+    typing.remove();
+    appendMsg(data.reply, 'bot');
+  } catch (e) {
+    typing.remove();
+    appendMsg('⚠️ Could not reach the backend. Make sure python app.py is running on port 5000.', 'bot');
+  }
+
+  document.getElementById('chatSendBtn').disabled = false;
+  input.focus();
+}
+
+function appendMsg(text, type) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + type;
+  el.textContent = text;
+  const container = document.getElementById('chatMessages');
+  container.appendChild(el);
+  container.scrollTop = container.scrollHeight;
+  return el;
+}
+</script>
+</body>
+</html>
